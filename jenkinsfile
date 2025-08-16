@@ -1,0 +1,48 @@
+pipeline {
+    agent any
+
+    stages {
+        stage('Git Checkout') {
+            steps {
+                git 'https://github.com/ANUP-2023/java-project-maven-new.git'
+            }
+        }
+         stage('Maven Build Test Compile') {
+            steps {
+                sh 'mvn clean package'
+            }
+        }
+        
+          stage('SonarQube Analysis') {
+            steps {
+                withSonarQubeEnv('sonarserver') {
+                    sh '''
+                       mvn org.sonarsource.scanner.maven:sonar-maven-plugin:3.9.1.2184:sonar \
+                          -Dsonar.projectKey=myapp
+                    '''
+                }
+            }
+        }
+
+        
+         stage('Deploy Artifact to Tomcat') {
+            steps {
+                 deploy adapters: [tomcat9(alternativeDeploymentContext: '', credentialsId: 'tomcat-creds', path: '', url: 'http://13.234.186.179:8080')], contextPath: 'mywebapp', war: '**/*.war'               
+            }
+        }
+        
+          stage('Upload Artifact to Nexus') {
+            steps {
+                nexusArtifactUploader artifacts: [[artifactId: 'myapp', classifier: '', file: 'target/myapp.war', type: '.war']], credentialsId: 'Nexus-Cred', groupId: 'in.reyaz', nexusUrl: '3.108.65.234:8081', nexusVersion: 'nexus3', protocol: 'http', repository: 'myapp', version: '8.3.3-SNAPSHOT'
+            }
+        }
+        
+          stage('Upload Artifact to S3') {
+            steps {
+               s3Upload consoleLogLevel: 'INFO', dontSetBuildResultOnFailure: false, dontWaitForConcurrentBuildCompletion: false, entries: [[bucket: 'project-cicd-maven-artifacts', excludedFile: '', flatten: false, gzipFiles: false, keepForever: false, managedArtifacts: false, noUploadOnFailure: false, selectedRegion: 'ap-south-1', showDirectlyInBrowser: false, sourceFile: '**/*.war', storageClass: 'STANDARD', uploadFromSlave: false, useServerSideEncryption: false]], pluginFailureResultConstraint: 'FAILURE', profileName: 'jenkins-s3-auth', userMetadata: []                       
+            }
+        }
+               
+    }
+}
+
